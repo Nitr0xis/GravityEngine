@@ -17,6 +17,7 @@
 
 import numpy as np
 from physics.quadtree import build_quadtree
+from core import state
 
 
 def compute_forces(circles, G, reversed_gravity, n_threshold, method_state,
@@ -61,31 +62,28 @@ def compute_forces_vectorized(circles, G, reversed_gravity):
         circles[0].attract_forces.append((0.0, 0.0))
         return
 
-    x = np.array([c.x for c in circles])
-    y = np.array([c.y for c in circles])
-    mass = np.array([c.mass for c in circles])
-    radius = np.array([c.radius for c in circles])
+    x = np.array([c.x for c in circles], dtype=float)
+    y = np.array([c.y for c in circles], dtype=float)
+    mass = np.array([c.mass for c in circles], dtype=float)
 
-    dx = x[np.newaxis, :] - x[:, np.newaxis]
-    dy = y[np.newaxis, :] - y[:, np.newaxis]
-    dist2 = dx**2 + dy**2
+    i_idx, j_idx = np.triu_indices(n, k=1)
+    dx = x[j_idx] - x[i_idx]
+    dy = y[j_idx] - y[i_idx]
+    eps = float(getattr(state.engine, "gravitational_softening", 0.0))
+    dist2 = dx * dx + dy * dy + eps * eps
+    dist = np.sqrt(dist2)
+    inv_r3 = 1.0 / (dist * dist2)
+    sign = -1.0 if reversed_gravity else 1.0
+    force_scale = sign * G * mass[i_idx] * mass[j_idx] * inv_r3
+    fx_ij = force_scale * dx
+    fy_ij = force_scale * dy
 
-    r_sum = radius[np.newaxis, :] + radius[:, np.newaxis]
-    collision_mask = dist2 <= r_sum**2
-    np.fill_diagonal(collision_mask, True)
-
-    dist2_safe = np.where(collision_mask, np.inf, dist2)
-
-    force_mag = G * (mass[:, np.newaxis] * mass[np.newaxis, :]) / dist2_safe
-    angle = np.arctan2(dy, dx)
-    fx = np.where(collision_mask, 0.0, np.cos(angle) * force_mag)
-    fy = np.where(collision_mask, 0.0, np.sin(angle) * force_mag)
-
-    if reversed_gravity:
-        fx, fy = -fx, -fy
-
-    fx_total = fx.sum(axis=1)
-    fy_total = fy.sum(axis=1)
+    fx_total = np.zeros(n, dtype=float)
+    fy_total = np.zeros(n, dtype=float)
+    np.add.at(fx_total, i_idx, fx_ij)
+    np.add.at(fy_total, i_idx, fy_ij)
+    np.add.at(fx_total, j_idx, -fx_ij)
+    np.add.at(fy_total, j_idx, -fy_ij)
 
     for i, circle in enumerate(circles):
         circle.attract_forces.clear()

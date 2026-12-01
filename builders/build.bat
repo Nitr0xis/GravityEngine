@@ -36,7 +36,7 @@ echo [1/4] Checking PyInstaller...
 python -c "import PyInstaller" 2>nul
 if errorlevel 1 (
     echo [INFO] PyInstaller not found. Installing...
-    pip install pyinstaller
+    python -m pip install ".[build]"
     if errorlevel 1 (
         echo [ERROR] Failed to install PyInstaller
         echo.
@@ -52,14 +52,14 @@ echo.
 echo [2/4] Cleaning previous build...
 if exist build rmdir /s /q build
 if exist *.spec del /q *.spec
-if exist dist/GravityEngine_Dev.exe del /q dist/GravityEngine_Dev.exe
+if exist "dist\GravityEngine_Dev.exe" del /q "dist\GravityEngine_Dev.exe"
 
 echo.
 echo [3/4] Building development executable...
 echo       (This may take 1-2 minutes)
 echo.
 
-pyinstaller --clean ^
+python -m PyInstaller --clean ^
     --onefile ^
     --name "GravityEngine_Dev" ^
     --add-data "assets;assets" ^

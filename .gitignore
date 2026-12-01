@@ -106,6 +106,8 @@ $RECYCLE.BIN/
 /user_data/logs/
 /user_data/screenshots/
 GravityEngine_Documentation_Technique.pdf
+*.csv
+TODO_GravityEngine.md
 
 # Temporary files
 *.tmp

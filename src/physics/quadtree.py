@@ -15,7 +15,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-from math import sqrt, atan2, cos, sin
+from math import sqrt
+from core import state
 
 
 class QuadNode:
@@ -104,12 +105,12 @@ class QuadNode:
                     continue
                 dx = other.x - on_body.x
                 dy = other.y - on_body.y
-                distance = sqrt(dx * dx + dy * dy)
-                if distance <= on_body.radius + other.radius:
-                    continue
-                force = G * (on_body.mass * other.mass) / (distance ** 2)
-                angle = atan2(dy, dx)
-                fx, fy = cos(angle) * force, sin(angle) * force
+                eps = float(getattr(state.engine, "gravitational_softening", 0.0))
+                distance2 = dx * dx + dy * dy + eps * eps
+                distance_soft = sqrt(distance2)
+                inv_r3 = 1.0 / (distance_soft * distance2)
+                force_scale = G * on_body.mass * other.mass * inv_r3
+                fx, fy = force_scale * dx, force_scale * dy
                 if reversed_gravity:
                     fx, fy = -fx, -fy
                 fx_total += fx
@@ -122,10 +123,23 @@ class QuadNode:
         if distance < 1e-9:
             distance = 1e-9
 
+        if (abs(on_body.x - self.cx) <= self.half and
+                abs(on_body.y - self.cy) <= self.half):
+            fx_total, fy_total = 0.0, 0.0
+            for child in self.children:
+                if child is not None:
+                    cfx, cfy = child.compute_force(on_body, theta, G, reversed_gravity)
+                    fx_total += cfx
+                    fy_total += cfy
+            return fx_total, fy_total
+
         if (self.half * 2 / distance) < theta:
-            force = G * (on_body.mass * self.mass) / (distance ** 2)
-            angle = atan2(dy, dx)
-            fx, fy = cos(angle) * force, sin(angle) * force
+            eps = float(getattr(state.engine, "gravitational_softening", 0.0))
+            distance2 = dx * dx + dy * dy + eps * eps
+            distance_soft = sqrt(distance2)
+            inv_r3 = 1.0 / (distance_soft * distance2)
+            force_scale = G * on_body.mass * self.mass * inv_r3
+            fx, fy = force_scale * dx, force_scale * dy
             if reversed_gravity:
                 fx, fy = -fx, -fy
             return fx, fy

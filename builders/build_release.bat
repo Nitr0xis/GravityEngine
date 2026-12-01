@@ -36,7 +36,7 @@ echo [1/5] Checking PyInstaller...
 python -c "import PyInstaller" 2>nul
 if errorlevel 1 (
     echo [INFO] PyInstaller not found. Installing...
-    pip install pyinstaller
+    python -m pip install ".[build]"
     if errorlevel 1 (
         echo [ERROR] Failed to install PyInstaller
         echo.
@@ -52,25 +52,22 @@ echo.
 echo [2/5] Cleaning previous build...
 if exist build rmdir /s /q build
 if exist *.spec del /q *.spec
-if exist dist/GravityEngine.exe del /q dist/GravityEngine.exe
+if exist "dist\GravityEngine.exe" del /q "dist\GravityEngine.exe"
 
 echo.
 echo [3/5] Checking for icon file...
-if exist "assets\icon.ico" (
-    echo [OK] Icon file found
-    set ICON_PARAM=--icon "assets\icon.ico"
-) else (
-    echo [WARNING] No icon file found (assets\icon.ico)
-    echo [INFO] Building without custom icon
-    set ICON_PARAM=
-)
+set "ICON_PARAM="
+if exist "assets\icon.ico" set "ICON_PARAM=--icon assets\icon.ico"
+if exist "assets\icon.ico" echo [OK] Icon file found
+if not exist "assets\icon.ico" echo [WARNING] No icon file found (assets\icon.ico)
+if not exist "assets\icon.ico" echo [INFO] Building without custom icon
 
 echo.
 echo [4/5] Building release executable...
 echo       (This may take 2-3 minutes)
 echo.
 
-pyinstaller --clean ^
+python -m PyInstaller --clean ^
     --onefile ^
     --noconsole ^
     --name "GravityEngine" ^

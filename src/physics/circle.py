@@ -19,10 +19,14 @@ from core import state
 import pygame
 import warnings
 import random
+import math
 from math import *
 from typing import Optional
 from rendering.color import Display
 from core.utils import Utils
+from core.i18n import translate
+from core.logger import Logger
+from physics.orbital_elements import orbital_elements
 
 try:
     from math import cbrt
@@ -40,7 +44,7 @@ class Circle:
     Each Circle object has physical properties (mass, radius, position, velocity)
     and can interact with other bodies through gravitational forces.
     """
-    def __init__(self, x, y, density, mass):
+    def __init__(self, x, y, density, mass, body_type: str = "celestial"):
         """
         Initialize a new celestial body.
         
@@ -59,6 +63,7 @@ class Circle:
         # Assign unique identifier
         state.engine.circle_number += 1
         self.number: int = state.engine.circle_number
+        self.name: str = f"Body {self.number}"
 
         # Position coordinates (converted to float for precision)
         self.x = float(x)
@@ -67,9 +72,12 @@ class Circle:
         # Mass properties
         self.basic_mass = mass  # Original mass (before fusion)
         self.mass = self.basic_mass  # Current mass (may change after fusion)
+        self.spin_angular_velocity: float = 0.0
 
         # Density property (mass per unit volume, kg/m^3)
         self.density = float(density)
+        self.body_type = body_type
+        self.is_fixed = False
 
         # Radius calculation from mass and density
         # Volume = mass / density
@@ -81,6 +89,8 @@ class Circle:
         else:
             # Fallback to default calculation if density is invalid
             self.radius = cbrt(self.mass)
+
+        self.inertia = 0.5 * self.mass * self.radius * self.radius
 
         # Geometric properties
         self.surface = 4 * self.radius ** 2 * pi  # Surface area of sphere
@@ -97,8 +107,7 @@ class Circle:
 
         # Selection state
         self.is_selected = False
-        if not self in state.circles:
-            self.is_selected = False
+        self.alive = True
 
         # Velocity components (meters per second)
         self.vx = 0.0  # Horizontal velocity, m/s
@@ -150,7 +159,7 @@ class Circle:
         self.simulation_time_in_pause = 0  # Time spent in paused state
 
         # UI positioning
-        self.info_y: int = 6 * state.engine.txt_gap + 4 * state.engine.txt_size  # Y position for info display
+        self.info_y: int = 7 * state.engine.txt_gap + 5 * state.engine.txt_size  # Y position for info display
 
         # Vector visualization properties
         self.vector_width = 1  # Line width for velocity vectors
@@ -166,6 +175,11 @@ class Circle:
         self.attract_forces: list[tuple[float, float]] = []  # List of force vectors from other bodies
         self.force: list[float] = [0.0, 0.0]  # Net force vector (x, y), in pixel variants
         self.printed_force: list[float] = [0.0, 0.0]  # Force for display (scaled to real units [Newtons])
+
+    def schwarzschild_radius(self) -> float:
+        """Return the Schwarzschild radius for this body's mass."""
+        from physics.units import C_SI
+        return 2.0 * state.engine.G * self.mass / (C_SI * C_SI)
 
     def kinetic_energy(self):
         """
@@ -214,7 +228,7 @@ class Circle:
         Print Global Speed Vector (total velocity vector) with camera transformation.
         
         Draws a line from the body's center showing the direction and magnitude
-        of its total velocity. The length is scaled by velocity and time factor.
+        of its total velocity. Its length is independent of time acceleration.
 
         Uses interpolated position AND velocity for smooth vector rendering.
         
@@ -235,9 +249,7 @@ class Circle:
         
         # Calculate the end position of the vector in world coordinates
          
-        effective_scale = self.global_speed_vector_scale * (
-            state.engine.time_acceleration / state.engine.vector_time_acceleration_ref
-        )
+        effective_scale = self.global_speed_vector_scale
         world_x2 = world_x + render_vx * effective_scale
         world_y2 = world_y + render_vy * effective_scale
 
@@ -344,9 +356,7 @@ class Circle:
         render_vy = istate['vy']
 
         # ===== CALCULATE VECTOR ENDPOINTS IN WORLD COORDINATES =====
-        effective_scale = self.global_speed_vector_scale * (
-            state.engine.time_acceleration / state.engine.vector_time_acceleration_ref
-        )
+        effective_scale = self.global_speed_vector_scale
 
         # X component (horizontal)
         world_x1 = world_x
@@ -383,69 +393,168 @@ class Circle:
         Display detailed information panel for the selected body.
         
         Shows physical properties, position, velocity, forces, and relationships
-        to other bodies. Information is displayed in a formatted panel.
+        to other bodies.
         
         Args:
             y: Y-coordinate for the info panel top position
         """
-        # Draw separator line
-        pygame.draw.rect(state.engine.screen, Display.BLUE, (20, y, 340, 5))
-
-        # Body ID
-        text = f"ID : {self.number}"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 1)
-
-        # Age display (converted from simulation time to years)
-        # 31,557,600 = seconds in a year
-        age_years = self.age * state.engine.time_acceleration / 31_557_600
+        rows = [(f"Name : {translate(self.name)}", 0)]
+        age_years = self.age / 31_557_600
         if age_years < 2:
             text = f"Age : {round(age_years * 1000) / 1000} Earth year"
-            Utils.write_screen(text, (20, y - 20), Display.BLUE, 2)
         else:
             text = f"Age : {round(age_years * 1000) / 1000} Earth years"
-            Utils.write_screen(text, (20, y - 20), Display.BLUE, 2)
+        rows.append((text, 2))
+        rows.extend((
+            (f"Mass : {self.mass:.2e} kg ({self.mass / 5.972e24:.2e} EM)", 3),
+            (f"Radius : {self.radius:.3e} m", 4),
+            (f"Volume : {self.volume:.2e} m³", 5),
+            (f"Density : {self.density:.2e} kg/m³", 6),
+            (f"Kinetic energy : {self.kinetic_energy():.2e} J", 8),
+        ))
 
-        # Mass (in kilograms)
-        text = f"Mass : {self.mass:.2e} kg ({self.mass / 5.972e24:.2e} EM)"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 3)
+        force_magnitude = sqrt(
+            self.printed_force[0] ** 2 + self.printed_force[1] ** 2
+        )
+        rows.extend((
+            (f"Force applied : {force_magnitude:.2e} N", 9),
+            (f"Velocity : {self.speed:.2e} m/s", 10),
+            (f"Coordinates : {int(self.x) / 1000}; {int(self.y) / 1000}", 11),
+        ))
 
-        # Radius (in meters)
-        text = f"Radius : {self.radius:.3e} m"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 4)
+        reference = max(
+            (circle for circle in state.circles if circle is not self),
+            key=lambda circle: circle.mass,
+            default=None,
+        )
+        if reference is not None:
+            elements = orbital_elements(
+                self, reference,
+                state.engine.G * (self.mass + reference.mass),
+            )
+            if math.isfinite(elements["semi_major_axis"]):
+                text = (
+                    f"Orbit : e={elements['eccentricity']:.3e}, "
+                    f"a={elements['semi_major_axis']:.3e} m "
+                    f"({elements['class']})"
+                )
+            else:
+                text = f"Orbit : e={elements['eccentricity']:.3e} ({elements['class']})"
+            rows.append((text, 12))
 
-        # Volume (in cubic meters)
-        text = f"Volume : {self.volume:.2e} m³"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 5)
-
-        # Density (in kilograms by cubic meters)
-        text = f"Density : {self.density:.2e} kg/m³"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 6)
-
-        # Kinetic energy (in joules)
-        text = f"Kinetic energy : {self.kinetic_energy():.2e} J"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 8)
-
-        # Net force magnitude (in newtons)
-        force_magnitude = sqrt(self.printed_force[0] ** 2 + self.printed_force[1] ** 2)
-        text = f"Force applied : {force_magnitude:.2e} N"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 9)
-
-        # Velocity magnitude (in m/s)
-        text = f"Velocity : {self.speed:.2e} m/s"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 10)
-
-        # Position coordinates
-        text = f"Coordinates : {int(self.x) / 1000}; {int(self.y) / 1000}"
-        Utils.write_screen(text, (20, y - 20), Display.BLUE, 11)
-
-        # Nearest body information
         nearest_tuple = self.get_nearest()
         if nearest_tuple is not None:
             text = f"Nearest body : n°{nearest_tuple[0]} → {round(nearest_tuple[1]):.2e} m"
-            Utils.write_screen(text, (20, y - 20), Display.BLUE, 12)
         else:
-            text = f"Nearest body : None"
-            Utils.write_screen(text, (20, y - 20), Display.BLUE, 12)
+            text = "Nearest body : None"
+        rows.extend(((text, 13), (f"ID : {self.number}", 1)))
+
+        engine = state.engine
+        line_step = engine.txt_gap + engine.txt_size
+        name_top = max(
+            0,
+            min(
+                y - 20,
+                engine.screen.get_height() - max(engine.font.get_linesize(), 1),
+            ),
+        )
+        separator_gap = int(
+            8 * engine.scale_coefficient + engine.txt_size / 2 + 4
+        )
+        separator_rect = pygame.Rect(
+            20, max(0, name_top - separator_gap), 340, 5
+        )
+        offset = Utils.find_text_block_offset(
+            rows, 20, y - 20, (separator_rect,)
+        )
+
+        def write_info(text, line):
+            return Utils.write_screen(
+                text, (20, y - 20 + offset), Display.BLUE, line,
+                avoid_overlaps=False,
+            )
+
+        name_rect = write_info(rows[0][0], rows[0][1])
+        if name_rect is not None:
+            separator_y = max(0, name_rect.top - separator_gap)
+            pygame.draw.rect(
+                state.engine.screen,
+                Display.BLUE,
+                (name_rect.left, separator_y, 340, 5),
+            )
+
+        for text, line in rows[1:]:
+            write_info(text, line)
+
+    def prepare_name_label(self, screen, alpha: float = 1.0):
+        """Return the rendered name and its preferred on-screen rectangle."""
+        if not self.name or self.name == f"Body {self.number}":
+            return None
+
+        engine = state.engine
+        position = self.get_interpolated_state(alpha)
+        screen_x, screen_y = engine.world_to_screen(position["x"], position["y"])
+        screen_radius = position["radius"] * engine.camera.scale
+        if not all(math.isfinite(value) for value in (
+            screen_x, screen_y, screen_radius,
+        )):
+            return None
+        name = translate(self.name)
+        if engine.font.size(name)[0] > screen.get_width():
+            while name and engine.font.size(name + "...")[0] > screen.get_width():
+                name = name[:-1]
+            name += "..."
+        label = engine.font.render(name, True, (
+            Display.WHITE if engine.screen_mode == "dark" else Display.BLACK
+        ))
+        x = max(
+            0,
+            min(
+                round(screen_x - label.get_width() / 2),
+                screen.get_width() - label.get_width(),
+            ),
+        )
+        max_y = max(0, screen.get_rect().height - label.get_height())
+        y = max(
+            0,
+            min(
+                round(screen_y - screen_radius - label.get_height() - 4),
+                max_y,
+            ),
+        )
+        return label, label.get_rect(topleft=(x, y))
+
+    def draw_name_label(
+        self, screen, alpha: float = 1.0, allow_reposition: bool = False,
+        avoid_rects=(), prepared=None,
+    ) -> None:
+        """Draw a translated name, optionally moving it around smaller bodies."""
+        prepared = prepared or self.prepare_name_label(screen, alpha)
+        if prepared is None:
+            return
+        label, preferred_rect = prepared
+        half_width = label.get_width() // 2 + 4
+        line_height = label.get_height() + 4
+        offsets = (
+            (0, 0), (half_width, 0), (-half_width, 0),
+            (0, -line_height), (half_width, -line_height),
+            (-half_width, -line_height), (0, line_height),
+            (half_width, line_height), (-half_width, line_height),
+            (2 * half_width, 0), (-2 * half_width, 0),
+        )
+        screen_rect = screen.get_rect()
+        candidate_offsets = offsets if allow_reposition else ((0, 0),)
+        candidates = [
+            preferred_rect.move(offset_x, offset_y).clamp(screen_rect)
+            for offset_x, offset_y in candidate_offsets
+        ]
+
+        for label_rect in candidates:
+            if any(label_rect.colliderect(rect) for rect in avoid_rects):
+                continue
+            if Utils.reserve_text_rect(label_rect):
+                screen.blit(label, label_rect)
+                return
 
     def reset_force_list(self):
         """Clear the list of gravitational forces from other bodies."""
@@ -515,23 +624,13 @@ class Circle:
         dx = other.x - float(self.x)
         dy = other.y - float(self.y)
 
-        # Calculate Euclidean distance
-        distance = float(sqrt((dx ** 2) + (dy ** 2)))
-
-        # Skip force calculation if bodies are overlapping (collision)
-        if distance <= self.radius + other.radius:
-            return 0, 0
-
-        # Calculate gravitational force magnitude
-        # F = G * (m1 * m2) / r²
-        force = state.engine.gravity * ((self.mass * other.mass) / (distance ** 2))
-        
-        # Calculate angle from self to other
-        angle = atan2(dy, dx)
-
-        # Decompose force into x and y components
-        fx = cos(angle) * force
-        fy = sin(angle) * force
+        eps = float(getattr(state.engine, "gravitational_softening", 0.0))
+        distance2 = dx * dx + dy * dy + eps * eps
+        distance_soft = sqrt(distance2)
+        inv_r3 = 1.0 / (distance_soft * distance2)
+        force_scale = state.engine.gravity * self.mass * other.mass * inv_r3
+        fx = force_scale * dx
+        fy = force_scale * dy
 
         # Apply reversed gravity if enabled (repulsion instead of attraction)
         if state.engine.reversed_gravity:
@@ -573,7 +672,16 @@ class Circle:
         self.ax = self.force[0] / self.mass  # m/s²
         self.ay = self.force[1] / self.mass
 
-        dt_sim = dt * state.engine.time_acceleration
+        dt_sim = dt
+        if not all(isfinite(value) for value in (self.x, self.y, self.vx, self.vy)):
+            state.engine.is_paused = True
+            Logger.error("Non-finite body state detected; simulation paused.")
+            return
+        if self.is_fixed:
+            self.vx = self.vy = 0.0
+            self.speed = 0.0
+            self.pos = (self.x, self.y)
+            return
         self.vx += self.ax * dt_sim  # m/s += m/s² × s
         self.vy += self.ay * dt_sim
         
@@ -592,7 +700,7 @@ class Circle:
         
         # ===== INITIALIZATION =====
         # Initialize body on first update
-        if not self.is_born and self in state.circles:
+        if not self.is_born and self.alive:
             self.birth_time = state.engine.net_simulation_time()
             
             # Apply random initial velocity if random mode enabled
@@ -601,11 +709,11 @@ class Circle:
                 total_energy = state.engine.random_energy_per_kg * self.mass
 
                 # Maximum velocity based on E = 0.5 * m * v²
-                max_velocity_per_frame = sqrt(2 * total_energy / self.mass)
-                max_velocity = max_velocity_per_frame * state.engine.FPS_TARGET
+                max_velocity = sqrt(2 * total_energy / self.mass)
                 
-                self.vx = random.uniform(-max_velocity, max_velocity)
-                self.vy = random.uniform(-max_velocity, max_velocity)
+                rng = getattr(state.engine, "random_generator", random)
+                self.vx = rng.uniform(-max_velocity, max_velocity)
+                self.vy = rng.uniform(-max_velocity, max_velocity)
             
             self.is_born = True
         
@@ -618,7 +726,7 @@ class Circle:
         self.volume = 4 / 3 * pi * self.radius ** 3
         
         # Deselect if body is removed from simulation
-        if self not in state.circles:
+        if not self.alive:
             self.is_selected = False
         
         # Update position tuple
@@ -877,27 +985,73 @@ class Circle:
         # Collide if one of the roots falls in [0,1]
         return (0.0 <= t1 <= 1.0) or (0.0 <= t2 <= 1.0)
 
+    def _will_collide_accelerated(self, other, dt_sim: float) -> bool:
+        """Quadratic trajectory test using relative acceleration."""
+        dx = other.x - self.x
+        dy = other.y - self.y
+        R = self.radius + other.radius
+        if dx * dx + dy * dy <= R * R:
+            return True
+
+        dvx = (other.vx - self.vx) * dt_sim
+        dvy = (other.vy - self.vy) * dt_sim
+        dax = 0.5 * (other.ax - self.ax) * dt_sim * dt_sim
+        day = 0.5 * (other.ay - self.ay) * dt_sim * dt_sim
+
+        samples = 16
+        for i in range(samples + 1):
+            t = i / samples
+            sx = dx + dvx * t + dax * t * t
+            sy = dy + dvy * t + day * t * t
+            if sx * sx + sy * sy <= R * R:
+                return True
+        return False
+
     def update_fusion(self, other, dt_sim: float):
         """
         Check and perform fusion when bodies overlap now or cross during this step.
         """
-        if not state.engine.fusions:
+        if self.suicide or other.suicide:
+            return
+        model = getattr(state.engine, "collision_model", "fusion")
+        restitution = float(getattr(state.engine, "collision_restitution", 0.5))
+
+        dx_real = other.x - self.x
+        dy_real = other.y - self.y
+        distance_real = sqrt(dx_real**2 + dy_real**2)
+        physical_collision = distance_real <= (self.radius + other.radius)
+        if not physical_collision:
+            if getattr(state.engine, "accelerated_ccd", False):
+                physical_collision = self._will_collide_accelerated(other, dt_sim)
+            else:
+                physical_collision = self._will_collide_continuous(other, dt_sim)
+        if not physical_collision:
+            return
+
+        if model == "rebound" or not state.engine.fusions:
+            distance = max(distance_real, 1e-12)
+            nx = dx_real / distance
+            ny = dy_real / distance
+            dvx = self.vx - other.vx
+            dvy = self.vy - other.vy
+            normal_speed = dvx * nx + dvy * ny
+            if normal_speed <= 0.0:
+                return
+            inverse_m1 = 1.0 / max(self.mass, 1e-300)
+            inverse_m2 = 1.0 / max(other.mass, 1e-300)
+            impulse = -(1.0 + restitution) * normal_speed / (inverse_m1 + inverse_m2)
+            self.vx += impulse * nx * inverse_m1
+            self.vy += impulse * ny * inverse_m1
+            other.vx -= impulse * nx * inverse_m2
+            other.vy -= impulse * ny * inverse_m2
+            self.speed = sqrt(self.vx ** 2 + self.vy ** 2)
+            other.speed = sqrt(other.vx ** 2 + other.vy ** 2)
             return
 
         if self.mass < other.mass:
             return  # Only the heavier body can absorb
-
-        # ===== PHYSICAL VERIFICATION (real positions + CCD) =====
-        dx_real = other.x - self.x
-        dy_real = other.y - self.y
-        distance_real = sqrt(dx_real**2 + dy_real**2)
-
-        # Instant collision (overlap at current state)
-        physical_collision = distance_real <= (self.radius + other.radius)
-
-        # Continuous Collision Detection: did they intersect during this step?
-        if not physical_collision:
-            physical_collision = self._will_collide_continuous(other, dt_sim)
+        if self.mass == other.mass and getattr(self, "number", 0) < getattr(other, "number", 0):
+            return
 
         if physical_collision:
             self.fusion(other)
@@ -920,6 +1074,20 @@ class Circle:
 
         m_self, m_other = self.mass, other.mass
         d_self, d_other = self.density, other.density
+        old_x, old_y = self.x, self.y
+        old_vx, old_vy = self.vx, self.vy
+        other_x, other_y = other.x, other.y
+        other_vx, other_vy = other.vx, other.vy
+        old_spin = getattr(self, "spin_angular_velocity", 0.0)
+        other_spin = getattr(other, "spin_angular_velocity", 0.0)
+        old_inertia = getattr(self, "inertia", 0.5 * m_self * self.radius ** 2)
+        other_inertia = getattr(other, "inertia", 0.5 * m_other * other.radius ** 2)
+        total_angular_momentum = (
+            m_self * (old_x * old_vy - old_y * old_vx)
+            + m_other * (other_x * other_vy - other_y * other_vx)
+            + old_inertia * old_spin
+            + other_inertia * other_spin
+        )
 
         # ===== CALCULATE TOTAL MASS =====
         total_mass = m_self + m_other
@@ -937,9 +1105,9 @@ class Circle:
         # ===== UPDATE MASS =====
         self.mass = total_mass
 
-        # ===== DENSITY (mass-weighted average, consistent with V = m/ρ) =====
+        # ===== DENSITY (volume additive: V_fus = V1 + V2) =====
         if d_self > 0 and d_other > 0:
-            self.density = (m_self * d_self + m_other * d_other) / total_mass
+            self.density = total_mass / (m_self / d_self + m_other / d_other)
         elif d_other > 0:
             self.density = d_other
         elif d_self > 0:
@@ -952,11 +1120,17 @@ class Circle:
         else:
             # Fallback to default calculation if density is invalid
             self.radius = self.mass ** (1 / 3)
+
+        self.inertia = 0.5 * self.mass * self.radius ** 2
+        orbital_after_fusion = self.mass * (self.x * self.vy - self.y * self.vx)
+        spin_momentum = total_angular_momentum - orbital_after_fusion
+        self.spin_angular_velocity = spin_momentum / max(self.inertia, 1e-300)
         
         # Note: prev_radius is already saved, so interpolation will smoothly
         # transition from old radius to new radius over next few frames
 
         # ===== MARK OTHER BODY FOR REMOVAL =====
+        other.alive = False
         other.suicide = True
 
         # ===== INVALIDATE INTERPOLATION CACHE =====

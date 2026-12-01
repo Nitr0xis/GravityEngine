@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravityengine.invalid/schema/scenario-v1.json",
+  "title": "GravityEngine educational scenario",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "metadata", "units", "seed", "parameters", "bodies"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "metadata": {
+      "type": "object",
+      "required": ["title", "description", "level", "objectives", "theory"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "level": { "type": "string" },
+        "objectives": { "type": "array", "items": { "type": "string" } },
+        "theory": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "units": { "const": "SI" },
+    "seed": { "type": "integer" },
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "time_acceleration": { "type": "number", "exclusiveMinimum": 0 },
+        "dt_sim": { "type": "number", "exclusiveMinimum": 0 },
+        "reversed_gravity": { "type": "boolean" },
+        "gravitational_softening": { "type": "number", "minimum": 0 },
+        "gravity": { "type": "number", "exclusiveMinimum": 0 },
+        "fusions": { "type": "boolean" },
+        "collision_model": { "enum": ["fusion", "rebound"] },
+        "collision_restitution": { "type": "number", "minimum": 0, "maximum": 1 },
+        "accelerated_ccd": { "type": "boolean" },
+        "barnes_hut_theta": { "type": "number", "minimum": 0 },
+        "adaptive_substeps": { "type": "boolean" },
+        "adaptive_substeps_max_extra": { "type": "number", "minimum": 0 },
+        "block_timesteps_enabled": { "type": "boolean" },
+        "default_density": { "type": "number", "exclusiveMinimum": 0 },
+        "random_mode": { "type": "boolean" },
+        "exact_launch_enabled": { "type": "boolean" },
+        "exact_launch_vx": { "type": "number" },
+        "exact_launch_vy": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "bodies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "x", "y", "vx", "vy", "mass", "density"],
+        "properties": {
+          "name": { "type": "string" },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "vx": { "type": "number" },
+          "vy": { "type": "number" },
+          "mass": { "type": "number", "exclusiveMinimum": 0 },
+          "density": { "type": "number", "exclusiveMinimum": 0 },
+          "is_fixed": { "type": "boolean" },
+          "color": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "integer", "minimum": 0, "maximum": 255 },
+              { "type": "integer", "minimum": 0, "maximum": 255 },
+              { "type": "integer", "minimum": 0, "maximum": 255 }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

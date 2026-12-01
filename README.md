@@ -2,7 +2,7 @@
 
 *N-body gravitational simulator built with Python and Pygame.*
 
-**v3.12.0** — *Helpful Boxes Edition*
+**v3.13.0** — *Educational Edition*
 
 **Author:** Nils DONTOT  
 **Repository:** [github.com/Nitr0xis/GravityEngine](https://github.com/Nitr0xis/GravityEngine)  
@@ -22,7 +22,7 @@ I am 15 years old and passionate about space and physics. In mid-2025, I decided
 ## Table of Contents
 
 - [Overview](#overview)
-- [What's New in v3.12](#whats-new-in-v312)
+- [Current Features](#current-features)
 - [Installation](#installation)
 - [Building Executables](#building-executables)
 - [Controls](#controls)
@@ -47,28 +47,30 @@ Key features:
 
 - Pygame configuration panel with real-time parameter adjustment
 - Gravitational lensing grid (visual, Newtonian-inspired)
-- Fixed timestep physics (1/120s), deterministic simulation
-- Full interpolation (position, velocity, force, radius) for smooth rendering
+- Fixed simulated timestep, independent of render FPS and playback speed
+- Optional interpolated rendering for smooth motion
 - Zoom-adaptive body generation, complete camera system (pan/zoom/reset)
 - Body-centered **focus mode** (visual reference frame, world coordinates unchanged)
 - Select and focus a body by entering its number in the configuration panel
 - Delayed, contextual help boxes for configuration controls
+- Classroom presets, including a 2D Solar System with ten named comets
+- Bounded undo/redo history, scrolling diagnostics graph, field heatmap and orbit tools
+- Satellite-aware Kepler ellipses, using a local parent when the orbit fits within its Hill sphere
 - Cross-platform file manager (dev + exe)
 - Rotating file logger for crash diagnostics
-- Adaptive performance mode: 120 FPS with 100+ bodies
-- **High-DPI rendering support:** sharp visuals and UI at any screen scale *(new in v3.11)*
+- High-DPI-aware rendering and UI scaling
 
 ---
 
-## What's New in v3.12 — Helpful Boxes Edition
+## Current Features
 
-The configuration panel now provides contextual help and direct body selection:
+The configuration panel provides contextual help and direct body selection:
 
 - Hover over a supported control for half a second to display a help box describing its action.
 - Enter a body's number in the **Body Selection** section to select and focus it.
 - Invalid or empty body numbers display an error below the input field.
-
-Fast bodies are also less likely to pass through other bodies between physics updates: collision checks now account for their movement during each step.
+- Fast-body collision checks account for movement during each physics step.
+- The default startup preset is the complete Solar System scenario. Its comet orbits are simplified 2D projections, not ephemerides.
 
 ---
 
@@ -77,7 +79,7 @@ Fast bodies are also less likely to pass through other bodies between physics up
 **Prerequisites:** Python 3.13+, pip
 
 ```bash
-pip install pygame matplotlib
+python -m pip install .
 ```
 
 **From source:**
@@ -96,7 +98,7 @@ python src/run.py
 python -m venv venv
 venv\Scripts\activate      # Windows
 source venv/bin/activate   # macOS/Linux
-pip install pygame matplotlib
+python -m pip install .
 python src/run.py
 ```
 
@@ -104,21 +106,15 @@ python src/run.py
 
 ## Building Executables
 
-Scripts are in `builders/`:
+Install the application and build dependencies, then run `make.bat` from the repository root:
 
 ```bash
-builders/build_release.bat   # Production binary
-builders/build.bat           # Development binary
-builders/clean.bat           # Clean dist/build artifacts
+python -m pip install ".[build]"
 ```
 
-Manual PyInstaller command:
+Choose **[2] Build Release** for the distributable `dist\GravityEngine.exe`, or **[4] Clean + Build Release** for a fresh build. Option **[1]** creates the console-enabled development executable. The build scripts bundle `assets/` and use PyInstaller's one-file mode; users do not need Python installed to run the release executable.
 
-```bash
-pyinstaller --onefile --windowed --add-data "assets;assets" --name GravityEngine src/run.py
-```
-
-Assets are bundled via `--add-data "assets;assets"`. Path resolution uses `sys._MEIPASS` detection at runtime.
+The equivalent scripts are in `builders/`: `build_release.bat`, `build.bat`, and `clean.bat`. Asset paths are resolved through `sys._MEIPASS` in the packaged executable.
 
 ---
 
@@ -141,8 +137,9 @@ Assets are bundled via `--add-data "assets;assets"`. Path resolution uses `sys._
 |---|---|
 | Left click (empty space) | Create body |
 | Left click + hold | Grow body exponentially |
+| Drag after creating | Aim the initial velocity; the panel controls its scale |
 | Left click (on body) | Select body |
-| `Del` | Delete selected body |
+| `Del` / `Backspace` | Delete selected body |
 
 <p align="center"><img src="previews/preview_2.png" width="80%" alt="Selected body orbiting a star"></p>
 
@@ -153,11 +150,18 @@ Assets are bundled via `--add-data "assets;assets"`. Path resolution uses `sys._
 | `Space` | Pause / resume |
 | `V` | Toggle velocity / force vectors |
 | `B` | Toggle gravitational lensing grid |
-| `F` | Toggle focus mode on a selected circle |
 | `G` | Toggle reversed gravity (repulsion) |
 | `R` | Toggle random velocity mode |
 | `P` | Generate 20 random bodies (zoom-adaptive) |
 | `S` | Save screenshot |
+| `X` | Export body state as timestamped CSV |
+| `M` | Toggle the distance-and-angle measurement tool |
+| `F1` | Advance or dismiss the first-run tutorial |
+| `F2` / `F3` | Toggle energy diagnostics graph / gravitational-field heatmap |
+| `F4` / `F5` | Toggle test-body prediction / Kepler ellipse |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo retained simulation states |
+| `,` / `.` | Rewind / step forward while paused |
+| `Home` | Reset to the oldest retained state |
 | `C` | Open / close configuration panel |
 | `H` / `I` (hold) | Display help overlay |
 | `Escape` | Exit (or close config panel if open) |
@@ -175,7 +179,8 @@ Press `C` to open. Parameters take effect immediately.
 | Parameter | Range | Default |
 |---|---|---|
 | Target FPS | 30–240 | 120 |
-| Time Acceleration | 10³–10⁵× | 2×10⁴ |
+| Time Acceleration | 1–10⁸× | 2×10⁴ |
+| Physics Step (`dt_sim`) | 10⁻³–10⁴ simulated seconds | 166.67 s |
 
 **Physics**
 
@@ -185,30 +190,37 @@ Press `C` to open. Parameters take effect immediately.
 | Random Speed Mode | toggle | off |
 | Body Density | 1–10⁵ kg/m³ (log) | 5514 kg/m³ |
 | Enable Fusions | toggle | on |
+| Collision Model | Fusion / Rebound | Fusion |
 
 **Visual**
 
 | Parameter | Type | Default |
 |---|---|---|
-| Camera Zoom | 10⁻⁷–100× (log) | 1× |
+| Camera Zoom | 10⁻¹¹–100× (log) | 1× |
 | Show Vectors | toggle | off |
 | Vector Scale | 0.1–10× | 1× |
 | Gravitational Grid | toggle | off |
 | Grid Lens Strength | 0–10 | 3.5 |
-| Grid Spacing | 40–160 px | 72 px |
+| Grid Spacing | 40–160 px | 120 px |
 
 **Body Selection**
 
 Enter a body's number and press `Enter` or click `Select`. The body is selected and the camera focuses on it. If the number is empty or does not match an existing body, an error appears below the input field.
 
-**Advanced (Collisions)**
+**Classroom Scenarios**
+
+Choose English or French with the **Language** selector. Every built-in classroom scenario is listed as its own button in this panel; scroll within the panel to see them all. The full Solar System loads by default at startup. Use **Clear Simulation** to remove all bodies while retaining simulation settings. You can also open/save a versioned JSON scenario. The JSON format is described by [`docs/scenario.schema.json`](docs/scenario.schema.json); French experiment sheets are in [`docs/tp/FICHES_SCENARIOS.md`](docs/tp/FICHES_SCENARIOS.md). The selected-body inspector requires the simulation to be paused. Enable **Use exact launch velocity** and enter `Vx`/`Vy` in the panel to set a new body's initial velocity numerically instead of dragging.
+
+**History**
 
 | Parameter | Type | Default |
 |---|---|---|
-| Adaptive Substeps | toggle | off |
-| Substep Precision | +0–8 steps | 0 |
+| Undo / Redo | Bounded retained simulation states | 240 snapshots |
+| Reset to Initial State | Rewinds retained history | — |
 
-**Persistence:** `Save Config` / `Load Last Config` serialize all parameters to `saves/config.json`. Version mismatch triggers a warning but still applies compatible keys.
+**Advanced (Collisions):** Adaptive substeps are off by default; the maximum is configurable from 0 to 8 extra substeps. The force-method threshold controls when the engine switches between NumPy pairwise forces and Barnes–Hut.
+
+**Persistence:** **Save** and **Load** store or restore settings in `saves/config.json`. Scenario files are separate versioned JSON documents. A configuration-version mismatch warns the user while applying compatible settings.
 
 ---
 
@@ -224,14 +236,14 @@ F = G × m₁ × m₂ / r²      G = 6.6743 × 10⁻¹¹ N·m²/kg²
 
 ### Integration
 
-Fixed timestep (1/120 s), explicit Euler:
+The default integrator is semi-implicit Euler. At the default settings, each physics step advances 166.67 simulated seconds, while the corresponding real-time step is 1/120 s:
 
 ```
-x(t+dt) = x(t) + v(t) × dt
 v(t+dt) = v(t) + (F/m) × dt
+x(t+dt) = x(t) + v(t+dt) × dt
 ```
 
-Physics timestep is decoupled from render FPS. Each render frame consumes as many physics steps as needed from the accumulator (capped at 2 to avoid spiral of death). Interpolation alpha `α = accumulator / timestep` bridges the gap for rendering.
+Physics stepping is decoupled from render FPS. An accumulator schedules steps, with at most eight physics steps processed per render frame; excess accumulated time is discarded when that limit is reached. Interpolation alpha `α = accumulator / real-time timestep` is used when interpolation is enabled.
 
 ### Interpolated Rendering
 
@@ -243,7 +255,7 @@ Applies to position, velocity, force, radius. Click detection uses interpolated 
 
 ### Collision and Fusion
 
-Collision detection checks body movement throughout each physics step, including fast bodies that cross between updates. The more massive body absorbs the smaller one. Momentum is conserved:
+Collision detection checks body movement throughout each physics step, including fast bodies that cross between updates. In **Fusion** mode, the more massive body absorbs the smaller one and momentum is conserved:
 
 ```
 v_merged = (m₁v₁ + m₂v₂) / (m₁ + m₂)
@@ -255,7 +267,7 @@ Kinetic energy is not conserved — perfectly inelastic collision by design.
 
 ### Adaptive Substeps
 
-Each base physics step can split into extra substeps based on relative speed and radii (CCD-style, prevents tunnelling). Controlled by `adaptive_substeps_max_extra` (0 = disabled, 8 = up to 9 substeps).
+When enabled, each base physics step can split into extra substeps based on displacement, acceleration and close-encounter estimates. Controlled by `adaptive_substeps_max_extra` (0 = no extra substeps; up to 8 extra).
 
 ---
 
@@ -272,6 +284,8 @@ src/
 │ ├── action_manager.py       # Input event handlers (mouse, keyboard)
 │ ├── atlas.py                # Cross-platform asset and user-data path resolution
 │ ├── logger.py               # Rotating file logger
+│ ├── i18n.py                 # English/French UI translations
+│ ├── scenario_manager.py     # Scenario loading, saving and camera framing
 │ ├── utils.py                # Rendering helpers, aggregation
 │ └── debugger.py             # Path diagnostics + physics unit tests
 ├── physics/
@@ -279,16 +293,22 @@ src/
 │ ├── quadtree.py             # Barnes-Hut spatial tree
 │ ├── collision_grid.py       # Spatial hash grid for fusion broad-phase
 │ ├── forces_manager.py       # NumPy / Barnes-Hut dispatch
-│ └── calibration.py          # Automatic method-threshold calibration
+│ ├── calibration.py          # Automatic method-threshold calibration
+│ ├── scenario_io.py          # Built-in presets and scenario JSON validation
+│ ├── history.py              # Bounded simulation-state history
+│ ├── diagnostics.py          # Energy and angular-momentum diagnostics
+│ ├── prediction.py           # Test-body trajectory prediction
+│ └── integrators.py          # Reusable numerical integration methods
 ├── rendering/
 │ ├── camera.py               # World ↔ screen transforms, zoom, pan
 │ ├── config_panel.py         # Overlay UI: sliders, checkboxes, buttons, scroll
 │ ├── gravitational_grid.py   # Background grid with lensing deformation
+│ ├── field_overlay.py        # Cached gravitational-field heatmap
 │ ├── color.py                # Color class with arithmetic operators + palette
 │ ├── temp_text.py            # Timed on-screen notifications
 │ └── ui_widgets.py           # Base widgets (sliders, buttons, etc...)
 └── tools/
-  └── calibrate_threshold.py  # Dev script: NumPy vs Barnes-Hut benchmarking
+  └── calibrate_threshold.py  # NumPy vs Barnes-Hut benchmarking
 ```
 
 ### Force Computation Strategy
@@ -319,7 +339,7 @@ All modules import `state` and access `state.engine` / `state.circles` directly.
 
 ### File Management
 
-`Atlas` (`atlas.py`) handles dev/exe path differences transparently. Dev mode: user data in `user_data/` inside the project. Exe mode (PyInstaller): user data in `Documents/GravityEngine/`. Assets always resolved via `fm.resource_path()`.
+`Atlas` (`atlas.py`) handles dev/exe path differences transparently. Dev mode: user data in `user_data/` inside the project. Exe mode (PyInstaller): user data in `Documents/GravityEngine/`. Assets always resolved via `fm.resource_path()`. The Atlas module is MIT-licensed; GravityEngine itself is GPL-3.0-or-later.
 
 ### Logging
 
@@ -335,7 +355,7 @@ GravityEngine demonstrates:
 
 - Newton's law of universal gravitation (F = Gm₁m₂/r²)
 - Momentum and mass conservation in inelastic collisions
-- Fixed timestep integration and determinism
+- Fixed-step integration and playback/render decoupling
 - Render/physics decoupling via linear interpolation
 - World-to-screen coordinate transformation
 - Gravitational lensing approximation (visual, Newtonian-inspired)
@@ -376,7 +396,8 @@ See [ROADMAP.md](ROADMAP.md) for complete history.
 
 | Version | Feature |
 |---|---|
-| v3.12.0 | Helpful Boxes Edition: contextual control help, body selection and focus by number, improved fast-body collision detection |
+| v3.13.0 | Educational Edition: satellite-aware Kepler ellipses, scrolling diagnostics, and classroom-focused scenarios |
+| v3.12.0 | Contextual control help, body selection by number, improved fast-body collision detection |
 | v3.11.0 | Native High-DPI rendering: sharp display and UI at any resolution |
 | v3.10.0 | Camera Focus mode (visual body-centered frame), HUD button visibility, two-way config toggle |
 | v3.9.0 | Barnes-Hut + NumPy force dispatch, spatial hash collision grid, package reorganization |
@@ -390,10 +411,10 @@ See [ROADMAP.md](ROADMAP.md) for complete history.
 
 | Priority | Feature |
 |---|---|
-| 1 | Save / load simulation scenarios (JSON) |
-| 2 | Predefined scenario presets |
-| 3 | Performance profiling |
-| 4 | CSV data export |
+| 1 | Complete live analysis and integrator comparison tools |
+| 2 | Full temporal controls and reproducible time-series exports |
+| 3 | Performance profiling and large-system optimization |
+| 4 | Equipotential contours and field-line visualization |
 
 ---
 
@@ -409,7 +430,7 @@ Quick version:
 4. Commit: `git commit -m "feat: description"`
 5. Open a pull request
 
-Priority areas: High-DPI tweaks (if needed), save/load system, scenario presets, performance profiling, data export.
+Priority areas: complete live-analysis tools, numerical integrator comparisons, performance profiling and large-system optimization.
 
 ---
 
@@ -432,4 +453,4 @@ See [LICENSE](LICENSE) — full terms at [gnu.org/licenses/gpl-3.0](https://www.
 
 Made with ❤ by Nils DONTOT.
 
-*Last updated: October 2026 — v3.12.0*
+*Last updated: December 2026 — documentation synchronized with the current code*

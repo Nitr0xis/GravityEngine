@@ -21,12 +21,15 @@ import time
 import pygame
 from math import fabs, sqrt, log10
 import random
+import csv
 
 from core import state
 from typing import Optional
 from rendering.temp_text import TempText
 from rendering.config_panel import ConfigPanel
 from physics.circle import Circle
+from physics.time_model import launch_velocity
+from physics.diagnostics import compute_diagnostics
 from core.logger import Logger
 
 
@@ -49,7 +52,7 @@ class ActionManager:
     @staticmethod
     def toggle_gravitational_grid():
         state.engine.gravitational_grid_enabled = not state.engine.gravitational_grid_enabled
-        label = "activée" if state.engine.gravitational_grid_enabled else "désactivée"  # renommer
+        label = "enabled" if state.engine.gravitational_grid_enabled else "disabled"
         TempText(
             f"Grille gravitationnelle {label}",
             1.5,
@@ -93,11 +96,18 @@ class ActionManager:
     @staticmethod
     def delete_selected_circle():
         """Delete the currently selected body from the simulation."""
+        deleted = None
+        if state.engine.simulation_history.initial_time is None:
+            state.engine.establish_history_baseline()
         for circle in state.circles:
             if circle.is_selected:
+                deleted = circle
                 state.circles.remove(circle)
                 break
-        Logger.info(f"Deleted selected circle : ID={circle.number}")
+        if deleted is not None:
+            deleted.alive = False
+            state.engine.capture_history(force=True)
+            Logger.info(f"Deleted selected circle : ID={deleted.number}")
 
     @staticmethod
     def _new_circle_at(world_x, world_y):
@@ -141,14 +151,28 @@ class ActionManager:
 
         # Left click for selection/creation
         if event.button == 1:  # Left click
+            if state.engine.measurement_mode:
+                world = state.engine.screen_to_world(*pygame.mouse.get_pos())
+                if len(state.engine.measurement_points) >= 3:
+                    state.engine.measurement_points.clear()
+                state.engine.measurement_points.append(world)
+                return
             state.engine.circle_collided = None
             state.engine.can_create_circle = False
             state.engine.mouse_down = True
             state.engine.mouse_down_start_time = time.time()
+            state.engine.body_launch_start = None
+            state.engine.body_launch_screen = None
+            state.engine.body_aiming = False
             
             # Convert screen position to world coordinates
-            screen_x, screen_y = pygame.mouse.get_pos()
+            screen_position = getattr(event, "pos", None)
+            if screen_position is None:
+                screen_position = pygame.mouse.get_pos()
+            screen_x, screen_y = screen_position
             world_x, world_y = state.engine.screen_to_world(screen_x, screen_y)
+            state.engine.body_launch_start = (world_x, world_y)
+            state.engine.body_launch_screen = (screen_x, screen_y)
             
             if len(state.circles) > 0:
                 alpha = state.engine.current_alpha
@@ -178,6 +202,7 @@ class ActionManager:
                         if circle.number == state.engine.circle_collided:
                             circle.switch_selection()
                             break
+                    state.engine.advance_tutorial_to(2)
                 elif state.engine.circle_selected:
                     for circle in state.circles:
                         circle.is_selected = False
@@ -224,8 +249,45 @@ class ActionManager:
             state.engine.mouse_down = False
             state.engine.mouse_down_start_time = None
             if state.engine.temp_circle is not None:
+                screen_position = getattr(event, "pos", None)
+                if screen_position is None:
+                    screen_position = pygame.mouse.get_pos()
+                screen_x, screen_y = screen_position
+                world_x, world_y = state.engine.screen_to_world(screen_x, screen_y)
+                launch_start = getattr(state.engine, "body_launch_start", None)
+                if state.engine.exact_launch_enabled:
+                    state.engine.temp_circle.vx = state.engine.exact_launch_vx
+                    state.engine.temp_circle.vy = state.engine.exact_launch_vy
+                    state.engine.temp_circle.speed = sqrt(
+                        state.engine.temp_circle.vx ** 2
+                        + state.engine.temp_circle.vy ** 2
+                    )
+                    state.engine.temp_circle.prev_vx = state.engine.temp_circle.vx
+                    state.engine.temp_circle.prev_vy = state.engine.temp_circle.vy
+                elif launch_start is not None:
+                    dvx, dvy = launch_velocity(
+                        world_x - launch_start[0],
+                        world_y - launch_start[1],
+                        state.engine.time_acceleration,
+                        getattr(state.engine, "launch_velocity_scale", 1.0),
+                    )
+                    state.engine.temp_circle.vx += dvx
+                    state.engine.temp_circle.vy += dvy
+                    state.engine.temp_circle.speed = sqrt(
+                        state.engine.temp_circle.vx ** 2
+                        + state.engine.temp_circle.vy ** 2
+                    )
+                    state.engine.temp_circle.prev_vx = state.engine.temp_circle.vx
+                    state.engine.temp_circle.prev_vy = state.engine.temp_circle.vy
+                if state.engine.simulation_history.initial_time is None:
+                    state.engine.establish_history_baseline()
                 state.circles.append(state.engine.temp_circle)
+                state.engine.capture_history(force=True)
+                state.engine.advance_tutorial_to(1)
                 state.engine.temp_circle = None
+                state.engine.body_launch_start = None
+                state.engine.body_launch_screen = None
+                state.engine.body_aiming = False
 
     @staticmethod
     def zoom_in():
@@ -238,6 +300,53 @@ class ActionManager:
         """Zoom out centered on screen center."""
         screen_center = (state.engine.screen.get_width() / 2, state.engine.screen.get_height() / 2)
         state.engine.camera.zoom_anchored(zoom_in=False, anchor_screen_pos=screen_center)
+
+    @staticmethod
+    def export_csv():
+        """Export all body state and derived scalar data to a timestamped CSV."""
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
+        state.engine.fm.create_folder("exports")
+        path = os.path.join(
+            state.engine.fm.user_data_path("exports"),
+            f"gravityengine_{timestamp}.csv",
+        )
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as output:
+                writer = csv.writer(output)
+                writer.writerow([
+                    "time_s", "id", "name", "x_m", "y_m", "vx_m_s", "vy_m_s",
+                    "mass_kg", "radius_m", "density_kg_m3",
+                    "energy_total_j", "momentum_x_kg_m_s", "momentum_y_kg_m_s",
+                    "angular_momentum_kg_m2_s",
+                ])
+                diagnostics = compute_diagnostics(
+                    state.circles,
+                    state.engine.gravity,
+                    state.engine.gravitational_softening,
+                )
+                for circle in state.circles:
+                    writer.writerow([
+                        state.engine.net_simulation_time(),
+                        circle.number,
+                        getattr(circle, "name", f"Body {circle.number}"),
+                        circle.x, circle.y, circle.vx, circle.vy,
+                        circle.mass, circle.radius, circle.density,
+                        diagnostics["total"],
+                        float(diagnostics["momentum"][0]),
+                        float(diagnostics["momentum"][1]),
+                        diagnostics["angular_momentum"],
+                    ])
+            Logger.info(f"Data exported: {path}")
+            TempText("CSV exported", 2.0,
+                     (20, state.engine.screen.get_height() - 2 * (
+                         state.engine.txt_gap + state.engine.txt_size
+                     )))
+        except (OSError, csv.Error) as error:
+            Logger.error(f"CSV export failed: {error}")
+            TempText("CSV export failed", 2.0,
+                     (20, state.engine.screen.get_height() - 2 * (
+                         state.engine.txt_gap + state.engine.txt_size
+                     )))
 
     @staticmethod
     def reset_camera():
@@ -297,7 +406,7 @@ class ActionManager:
             Logger.info(f"Screenshot saved: {shown}")
         except (pygame.error, OSError, ValueError, TypeError) as e:
             TempText(
-                text=f"Échec capture : {e}",
+                text=f"Capture failed: {e}",
                 duration=3.0,
                 dest=(
                     20,
@@ -353,6 +462,8 @@ class ActionManager:
             count: Ignored parameter, kept for compatibility.
         """
         count = int(state.engine.random_environment_number)
+        if state.engine.simulation_history.initial_time is None:
+            state.engine.establish_history_baseline()
         
         # ===== CALCULATE VISIBLE WORLD AREA =====
         # Top-left corner of the screen in world coordinates
@@ -380,14 +491,15 @@ class ActionManager:
         # ===== GENERATE BODIES =====
         for _ in range(count):
             # Random position in the visible world space
-            world_x = random.uniform(world_x_min, world_x_max)
-            world_y = random.uniform(world_y_min, world_y_max)
+            rng = getattr(state.engine, "random_generator", random)
+            world_x = rng.uniform(world_x_min, world_x_max)
+            world_y = rng.uniform(world_y_min, world_y_max)
             
             # Random mass adapted to the zoom
             # Masse selon distribution logarithmique
             log_min = log10(min_mass)
             log_max = log10(max_mass)
-            log_mass = random.uniform(log_min, log_max)
+            log_mass = rng.uniform(log_min, log_max)
             mass = 10 ** log_mass
             
             new = Circle(
@@ -397,6 +509,7 @@ class ActionManager:
                 mass=mass
             )
             state.circles.append(new)
+        state.engine.capture_history(force=True)
         
         # ===== USER FEEDBACK =====
         if temptext:

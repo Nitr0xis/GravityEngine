@@ -20,6 +20,7 @@ import importlib.util
 import subprocess
 import sys
 import warnings
+import os
 
 
 def _ensure_dependencies(required: list[str] = None):
@@ -71,7 +72,6 @@ if __name__ == '__main__':
     from core.main import Engine
     from core.logger import Logger
 
-    import os
     os.environ["SDL_WINDOWS_DPI_AWARENESS"] = "permonitorv2"
 
     pygame.init()

@@ -28,6 +28,21 @@ import math
 import pygame
 
 from core import state
+from core.i18n import translate
+
+
+def _fit_text(font, text, color, max_width):
+    text = translate(text)
+    if max_width <= 0:
+        return font.render("", True, color)
+    if font.size(text)[0] <= max_width:
+        return font.render(text, True, color)
+    suffix = "..."
+    if font.size(suffix)[0] > max_width:
+        return font.render("", True, color)
+    while text and font.size(text + suffix)[0] > max_width:
+        text = text[:-1]
+    return font.render(text + suffix, True, color)
 
 
 class C:
@@ -71,8 +86,7 @@ class SectionTitle(Widget):
         pass
 
     def draw(self, surf):
-        scale = state.engine.scale_coefficient
-        t = self.font.render(self.text, True, C.BLUE)
+        t = _fit_text(self.font, self.text, C.BLUE, surf.get_width() - self.rect.x)
         surf.blit(t, (self.rect.x, self.rect.y))
 
 
@@ -80,7 +94,7 @@ class Checkbox(Widget):
     def __init__(self, x, y, label, font, val, cb, help_text=""):
         scale = state.engine.scale_coefficient
         size = int(20 * scale)
-        label_width = font.size(label)[0]
+        label_width = font.size(translate(label))[0]
         super().__init__(x, y, size, size, help_text)
         self.hover_rect = pygame.Rect(
             x, y, size + int(30 * scale) + label_width,
@@ -122,8 +136,11 @@ class Checkbox(Widget):
                 s,
             )
             pygame.draw.rect(surf, C.GREEN, r, border_radius=int(2 * scale))
-        txt = self.font.render(self.label, True, C.WHITE)
-        # offset the text proportionally to scale
+        text_x = base_x + int(30 * scale)
+        txt = _fit_text(
+            self.font, self.label, C.WHITE,
+            surf.get_width() - text_x - int(8 * scale),
+        )
         surf.blit(txt, (base_x + int(30 * scale), base_y - int(2 * scale)))
 
 
@@ -149,16 +166,14 @@ class Toggle(Widget):
         pad = int(8 * scale)
         gap = int(6 * scale)
         option_h = int(24 * scale)
-        label_surf = self.font.render(self.label, True, C.WHITE)
+        label_max_width = max(0, int(self.rect.width * 0.45))
+        label_surf = _fit_text(
+            self.font, self.label, C.WHITE, label_max_width
+        )
         opt_y = self.rect.y + (self.rect.height - option_h) // 2
         opt_x = self.rect.x + label_surf.get_width() + pad
-        # Minimum width also scaled
-        min_opt_w = int(40 * scale)
-        opt_w_full = (self.rect.right - opt_x - gap)
-        opt_w = max(min_opt_w, opt_w_full // 2)
-        # Correction: make sure opt_w is never negative
-        if opt_w_full < 0:
-            opt_w = min_opt_w
+        opt_w_full = max(0, self.rect.right - opt_x - gap)
+        opt_w = opt_w_full // 2
         self._a_rect = pygame.Rect(opt_x, opt_y, opt_w, option_h)
         self._b_rect = pygame.Rect(opt_x + opt_w + gap, opt_y, opt_w, option_h)
 
@@ -179,19 +194,22 @@ class Toggle(Widget):
     def draw(self, surf):
         self._layout()
         scale = state.engine.scale_coefficient
-        txt = self.font.render(self.label, True, C.WHITE)
+        txt = _fit_text(
+            self.font, self.label, C.WHITE,
+            max(0, self._a_rect.x - self.rect.x - int(8 * scale)),
+        )
         surf.blit(txt, (self.rect.x, self.rect.y + (self.rect.height - txt.get_height()) // 2))
         mx, my = pygame.mouse.get_pos()
         border_radius = int(5 * scale)
         for rect, selected, text in (
-            (self._a_rect, self.val == self.value_a, self.label_a),
-            (self._b_rect, self.val == self.value_b, self.label_b),
+            (self._a_rect, self.val == self.value_a, translate(self.label_a)),
+            (self._b_rect, self.val == self.value_b, translate(self.label_b)),
         ):
             hover = rect.collidepoint(mx, my)
             fill = C.GREEN if selected else ((38, 221, 109) if hover else C.SECTION)
             pygame.draw.rect(surf, fill, rect, border_radius=border_radius)
             pygame.draw.rect(surf, C.TRACK, rect, 2, border_radius=border_radius)
-            t = self.font.render(text, True, C.WHITE)
+            t = _fit_text(self.font, text, C.WHITE, rect.width - int(8 * scale))
             surf.blit(t, (rect.centerx - t.get_width() // 2, rect.centery - t.get_height() // 2))
 
 
@@ -281,9 +299,16 @@ class Slider(Widget):
 
     def draw(self, surf):
         scale = state.engine.scale_coefficient
-        txt = self.font.render(self.label, True, C.WHITE)
+        value_text = self.fmt.format(self.val)
+        value_width = self.font.size(value_text)[0]
+        txt = _fit_text(
+            self.font, self.label, C.WHITE,
+            max(0, self.rect.width - value_width - int(12 * scale)),
+        )
         surf.blit(txt, (self.rect.x, self.rect.y))
-        val_txt = self.font.render(self.fmt.format(self.val), True, C.GREEN)
+        val_txt = _fit_text(
+            self.font, value_text, C.GREEN, self.rect.width
+        )
         surf.blit(val_txt, (self.rect.right - val_txt.get_width(), self.rect.y))
 
         # Track height and placement adapted
@@ -330,7 +355,10 @@ class Button(Widget):
         col = (38, 221, 109) if self.hovered else C.SECTION
         pygame.draw.rect(surf, col, self.rect, border_radius=border_radius)
         pygame.draw.rect(surf, C.TRACK, self.rect, border_width, border_radius=border_radius)
-        txt = self.font.render(self.text, True, C.WHITE)
+        txt = _fit_text(
+            self.font, self.text, C.WHITE,
+            self.rect.width - int(12 * scale),
+        )
         surf.blit(
             txt,
             (
@@ -341,9 +369,10 @@ class Button(Widget):
 
 
 class TextInput(Widget):
-    """Single-line, digits-only text input used for selecting bodies by ID."""
+    """Single-line text input with optional numeric validation by its owner."""
 
-    def __init__(self, x, y, w, label, font, on_submit, help_text=""):
+    def __init__(self, x, y, w, label, font, on_submit, help_text="",
+                 mode="digits"):
         scale = state.engine.scale_coefficient
         super().__init__(x, y, w, int(75 * scale), help_text)
         self.label = label
@@ -353,6 +382,7 @@ class TextInput(Widget):
         self.error = ""
         self.focused = False
         self._scale = scale
+        self.mode = mode
 
     def _field_rect(self):
         scale = state.engine.scale_coefficient
@@ -378,7 +408,18 @@ class TextInput(Widget):
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self._set_focus(self.hover_rect.collidepoint(event.pos))
             elif self.focused and event.type == pygame.TEXTINPUT:
-                self.value += "".join(char for char in event.text if char.isdecimal())
+                if self.mode == "digits":
+                    accepted = "".join(char for char in event.text if char.isdecimal())
+                elif self.mode == "number":
+                    accepted = "".join(
+                        char for char in event.text if char in "0123456789+-.eE"
+                    )
+                else:
+                    accepted = "".join(
+                        char for char in event.text
+                        if char.isprintable() and char not in "\r\n"
+                    )
+                self.value += accepted
                 self.error = ""
             elif self.focused and event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_BACKSPACE:
@@ -392,7 +433,9 @@ class TextInput(Widget):
 
     def draw(self, surf):
         scale = state.engine.scale_coefficient
-        label = self.font.render(self.label, True, C.WHITE)
+        label = _fit_text(
+            self.font, self.label, C.WHITE, self.rect.width
+        )
         surf.blit(label, (self.rect.x, self.rect.y))
 
         field = self._field_rect()
@@ -402,15 +445,20 @@ class TextInput(Widget):
             surf, border_color, field, max(1, int(2 * scale)),
             border_radius=int(4 * scale)
         )
-        text = self.value if self.value else "Enter a number"
+        placeholder = translate(
+            "Enter a number" if self.mode != "text" else "Enter text"
+        )
+        text = self.value if self.value else placeholder
         color = C.WHITE if self.value else C.GREY
-        rendered = self.font.render(text, True, color)
+        rendered = _fit_text(self.font, text, color, field.width - int(16 * scale))
         surf.blit(
             rendered,
             (field.x + int(8 * scale), field.centery - rendered.get_height() // 2)
         )
         if self.error:
-            error = self.font.render(self.error, True, (255, 100, 100))
+            error = _fit_text(
+                self.font, self.error, (255, 100, 100), self.rect.width
+            )
             surf.blit(
                 error,
                 (self.rect.x, field.bottom + int(2 * scale))
