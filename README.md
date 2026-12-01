@@ -4,8 +4,8 @@
 
 **v3.13.0** — *Educational Edition*
 
-**Author:** Nils DONTOT  
-**Repository:** [github.com/Nitr0xis/GravityEngine](https://github.com/Nitr0xis/GravityEngine)  
+**Author:** Nils DONTOT
+**Repository:** [github.com/Nitr0xis/GravityEngine](https://github.com/Nitr0xis/GravityEngine)
 **Contact:** nils.dontot.pro@gmail.com
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -122,49 +122,49 @@ The equivalent scripts are in `builders/`: `build_release.bat`, `build.bat`, and
 
 ### Camera
 
-| Input | Action |
-|---|---|
-| Right click + drag | Pan |
-| Mouse wheel | Zoom in / out (cursor-centered; screen-centered in focus mode) |
-| `A` / `E` | Zoom in / out (screen-centered) |
-| Arrow keys | Pan |
-| `T` | Reset camera |
-| `F` | Toggle focus on the selected body |
+| Input              | Action                                                         |
+| ------------------ | -------------------------------------------------------------- |
+| Right click + drag | Pan                                                            |
+| Mouse wheel        | Zoom in / out (cursor-centered; screen-centered in focus mode) |
+| `A` / `E`      | Zoom in / out (screen-centered)                                |
+| Arrow keys         | Pan                                                            |
+| `T`              | Reset camera                                                   |
+| `F`              | Toggle focus on the selected body                              |
 
 ### Bodies
 
-| Input | Action |
-|---|---|
-| Left click (empty space) | Create body |
-| Left click + hold | Grow body exponentially |
-| Drag after creating | Aim the initial velocity; the panel controls its scale |
-| Left click (on body) | Select body |
-| `Del` / `Backspace` | Delete selected body |
+| Input                    | Action                                                 |
+| ------------------------ | ------------------------------------------------------ |
+| Left click (empty space) | Create body                                            |
+| Left click + hold        | Grow body exponentially                                |
+| Drag after creating      | Aim the initial velocity; the panel controls its scale |
+| Left click (on body)     | Select body                                            |
+| `Del` / `Backspace`  | Delete selected body                                   |
 
 <p align="center"><img src="previews/preview_2.png" width="80%" alt="Selected body orbiting a star"></p>
 
 ### Simulation
 
-| Key | Action |
-|---|---|
-| `Space` | Pause / resume |
-| `V` | Toggle velocity / force vectors |
-| `B` | Toggle gravitational lensing grid |
-| `G` | Toggle reversed gravity (repulsion) |
-| `R` | Toggle random velocity mode |
-| `P` | Generate 20 random bodies (zoom-adaptive) |
-| `S` | Save screenshot |
-| `X` | Export body state as timestamped CSV |
-| `M` | Toggle the distance-and-angle measurement tool |
-| `F1` | Advance or dismiss the first-run tutorial |
-| `F2` / `F3` | Toggle energy diagnostics graph / gravitational-field heatmap |
-| `F4` / `F5` | Toggle test-body prediction / Kepler ellipse |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / redo retained simulation states |
-| `,` / `.` | Rewind / step forward while paused |
-| `Home` | Reset to the oldest retained state |
-| `C` | Open / close configuration panel |
-| `H` / `I` (hold) | Display help overlay |
-| `Escape` | Exit (or close config panel if open) |
+| Key                     | Action                                                        |
+| ----------------------- | ------------------------------------------------------------- |
+| `Space`               | Pause / resume                                                |
+| `V`                   | Toggle velocity / force vectors                               |
+| `B`                   | Toggle gravitational lensing grid                             |
+| `G`                   | Toggle reversed gravity (repulsion)                           |
+| `R`                   | Toggle random velocity mode                                   |
+| `P`                   | Generate 20 random bodies (zoom-adaptive)                     |
+| `S`                   | Save screenshot                                               |
+| `X`                   | Export body state as timestamped CSV                          |
+| `M`                   | Toggle the distance-and-angle measurement tool                |
+| `F1`                  | Advance or dismiss the first-run tutorial                     |
+| `F2` / `F3`         | Toggle energy diagnostics graph / gravitational-field heatmap |
+| `F4` / `F5`         | Toggle test-body prediction / Kepler ellipse                  |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo retained simulation states                        |
+| `,` / `.`           | Rewind / step forward while paused                            |
+| `Home`                | Reset to the oldest retained state                            |
+| `C`                   | Open / close configuration panel                              |
+| `H` / `I` (hold)    | Display help overlay                                          |
+| `Escape`              | Exit (or close config panel if open)                          |
 
 ---
 
@@ -176,32 +176,32 @@ Press `C` to open. Parameters take effect immediately.
 
 **Simulation**
 
-| Parameter | Range | Default |
-|---|---|---|
-| Target FPS | 30–240 | 120 |
-| Time Acceleration | 1–10⁸× | 2×10⁴ |
+| Parameter                 | Range                          | Default  |
+| ------------------------- | ------------------------------ | -------- |
+| Target FPS                | 30–240                        | 120      |
+| Time Acceleration         | 1–10⁸×                      | 2×10⁴  |
 | Physics Step (`dt_sim`) | 10⁻³–10⁴ simulated seconds | 166.67 s |
 
 **Physics**
 
-| Parameter | Type | Default |
-|---|---|---|
-| Reversed Gravity | toggle | off |
-| Random Speed Mode | toggle | off |
-| Body Density | 1–10⁵ kg/m³ (log) | 5514 kg/m³ |
-| Enable Fusions | toggle | on |
-| Collision Model | Fusion / Rebound | Fusion |
+| Parameter         | Type                 | Default     |
+| ----------------- | -------------------- | ----------- |
+| Reversed Gravity  | toggle               | off         |
+| Random Speed Mode | toggle               | off         |
+| Body Density      | 1–10⁵ kg/m³ (log) | 5514 kg/m³ |
+| Enable Fusions    | toggle               | on          |
+| Collision Model   | Fusion / Rebound     | Fusion      |
 
 **Visual**
 
-| Parameter | Type | Default |
-|---|---|---|
-| Camera Zoom | 10⁻¹¹–100× (log) | 1× |
-| Show Vectors | toggle | off |
-| Vector Scale | 0.1–10× | 1× |
-| Gravitational Grid | toggle | off |
-| Grid Lens Strength | 0–10 | 3.5 |
-| Grid Spacing | 40–160 px | 120 px |
+| Parameter          | Type                  | Default |
+| ------------------ | --------------------- | ------- |
+| Camera Zoom        | 10⁻¹¹–100× (log) | 1×     |
+| Show Vectors       | toggle                | off     |
+| Vector Scale       | 0.1–10×             | 1×     |
+| Gravitational Grid | toggle                | off     |
+| Grid Lens Strength | 0–10                 | 3.5     |
+| Grid Spacing       | 40–160 px            | 120 px  |
 
 **Body Selection**
 
@@ -213,10 +213,10 @@ Choose English or French with the **Language** selector. Every built-in classroo
 
 **History**
 
-| Parameter | Type | Default |
-|---|---|---|
-| Undo / Redo | Bounded retained simulation states | 240 snapshots |
-| Reset to Initial State | Rewinds retained history | — |
+| Parameter              | Type                               | Default       |
+| ---------------------- | ---------------------------------- | ------------- |
+| Undo / Redo            | Bounded retained simulation states | 240 snapshots |
+| Reset to Initial State | Rewinds retained history           | —            |
 
 **Advanced (Collisions):** Adaptive substeps are off by default; the maximum is configurable from 0 to 8 extra substeps. The force-method threshold controls when the engine switches between NumPy pairwise forces and Barnes–Hut.
 
@@ -367,7 +367,7 @@ GravityEngine demonstrates:
 
 ## Troubleshooting
 
-**Blurry graphics or UI:**  
+**Blurry graphics or UI:**
 Check that "HiDPI" or scaling is enabled for your OS. If your display is scaled (e.g., 150%, 200%), all visuals should appear crisp. If not, update your video drivers or try latest Pygame version.
 
 **Config panel not opening:** press `C`, not `Ctrl+C`. Check console/log for import errors.
@@ -394,27 +394,27 @@ See [ROADMAP.md](ROADMAP.md) for complete history.
 
 ### Recently Completed
 
-| Version | Feature |
-|---|---|
+| Version | Feature                                                                                                      |
+| ------- | ------------------------------------------------------------------------------------------------------------ |
 | v3.13.0 | Educational Edition: satellite-aware Kepler ellipses, scrolling diagnostics, and classroom-focused scenarios |
-| v3.12.0 | Contextual control help, body selection by number, improved fast-body collision detection |
-| v3.11.0 | Native High-DPI rendering: sharp display and UI at any resolution |
-| v3.10.0 | Camera Focus mode (visual body-centered frame), HUD button visibility, two-way config toggle |
-| v3.9.0 | Barnes-Hut + NumPy force dispatch, spatial hash collision grid, package reorganization |
-| v3.8.0 | Rotating file logger |
-| v3.7.0 | Gravitational lensing grid, code modularization |
-| v3.5.0 | Configuration panel (Pygame overlay, save/load) |
-| v3.3.0 | Interactive help overlay |
-| v3.2.0 | Camera system rewrite, zoom-adaptive body generation |
+| v3.12.0 | Contextual control help, body selection by number, improved fast-body collision detection                    |
+| v3.11.0 | Native High-DPI rendering: sharp display and UI at any resolution                                            |
+| v3.10.0 | Camera Focus mode (visual body-centered frame), HUD button visibility, two-way config toggle                 |
+| v3.9.0  | Barnes-Hut + NumPy force dispatch, spatial hash collision grid, package reorganization                       |
+| v3.8.0  | Rotating file logger                                                                                         |
+| v3.7.0  | Gravitational lensing grid, code modularization                                                              |
+| v3.5.0  | Configuration panel (Pygame overlay, save/load)                                                              |
+| v3.3.0  | Interactive help overlay                                                                                     |
+| v3.2.0  | Camera system rewrite, zoom-adaptive body generation                                                         |
 
 ### Current Focus
 
-| Priority | Feature |
-|---|---|
-| 1 | Complete live analysis and integrator comparison tools |
-| 2 | Full temporal controls and reproducible time-series exports |
-| 3 | Performance profiling and large-system optimization |
-| 4 | Equipotential contours and field-line visualization |
+| Priority | Feature                                                     |
+| -------- | ----------------------------------------------------------- |
+| 1        | Complete live analysis and integrator comparison tools      |
+| 2        | Full temporal controls and reproducible time-series exports |
+| 3        | Performance profiling and large-system optimization         |
+| 4        | Equipotential contours and field-line visualization         |
 
 ---
 
@@ -448,7 +448,7 @@ See [LICENSE](LICENSE) — full terms at [gnu.org/licenses/gpl-3.0](https://www.
 
 ---
 
-**Repository:** [github.com/Nitr0xis/GravityEngine](https://github.com/Nitr0xis/GravityEngine)  
+**Repository:** [github.com/Nitr0xis/GravityEngine](https://github.com/Nitr0xis/GravityEngine)
 **Issues:** [github.com/Nitr0xis/GravityEngine/issues](https://github.com/Nitr0xis/GravityEngine/issues)
 
 Made with ❤ by Nils DONTOT.
