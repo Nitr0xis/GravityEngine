@@ -39,7 +39,7 @@ def _scenario(title, goal, theory, bodies, level="Lycée", dt_sim=1000.0,
         "time_acceleration": dt_sim * 120.0,
         "reversed_gravity": False,
         "gravitational_softening": 0.0,
-        "fusions": False,
+        "fusions": True,
         "collision_model": "rebound",
         "collision_restitution": 0.5,
         "accelerated_ccd": False,
@@ -70,7 +70,7 @@ def _scenario(title, goal, theory, bodies, level="Lycée", dt_sim=1000.0,
 def _solar_system_bodies(jupiter_phase=3.6, include_comets=False):
     sun_mass = 1.98847e30
     bodies = [
-        _body("Sun", 0, 0, sun_mass, density=1408, is_fixed=True),
+        _body("Sun", 0, 0, sun_mass, density=1408, is_fixed=False),
     ]
     primary_data = (
         ("Mercury", 5.791e10, 3.3011e23, 5427, 0.0),

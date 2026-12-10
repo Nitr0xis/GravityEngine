@@ -71,6 +71,10 @@ if __name__ == '__main__':
     from core import state
     from core.main import Engine
     from core.logger import Logger
+    from core.licensing import check_license
+
+    if not check_license():
+        raise SystemExit("The licence period for this version has expired.")
 
     os.environ["SDL_WINDOWS_DPI_AWARENESS"] = "permonitorv2"
 
